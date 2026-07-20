@@ -219,7 +219,7 @@ def debug_route():
                 prev_swing_low = last_swing_low
                 last_swing_low = df["pivot_low"].iloc[i]
 
-            row = {"time": str(df["time"].iloc[i]), "close": df["close"].iloc[i]}
+            row = {"time": str(df["time"].iloc[i]), "close": float(df["close"].iloc[i])}
 
             if last_swing_high is None or last_swing_low is None:
                 trace.append(row)
@@ -276,11 +276,12 @@ def debug_route():
             sell_signal = bool(price_in_short and rejection_bear and vol_ok)
 
             row.update({
-                "swing_high": last_swing_high, "swing_low": last_swing_low,
-                "equal_lows": equal_lows, "equal_highs": equal_highs,
-                "vol_ok": vol_ok, "bos_up": bool(bos_up), "bos_down": bool(bos_down),
-                "ob_bull": ob_bull, "ob_bear": ob_bear,
-                "buy_signal": buy_signal, "sell_signal": sell_signal,
+                "swing_high": float(last_swing_high), "swing_low": float(last_swing_low),
+                "equal_lows": bool(equal_lows), "equal_highs": bool(equal_highs),
+                "vol_ok": bool(vol_ok), "bos_up": bool(bos_up), "bos_down": bool(bos_down),
+                "ob_bull": [float(ob_bull[0]), float(ob_bull[1])] if ob_bull else None,
+                "ob_bear": [float(ob_bear[0]), float(ob_bear[1])] if ob_bear else None,
+                "buy_signal": bool(buy_signal), "sell_signal": bool(sell_signal),
             })
             trace.append(row)
 
