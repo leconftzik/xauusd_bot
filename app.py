@@ -285,7 +285,7 @@ def debug_route():
             })
             trace.append(row)
 
-        return jsonify(trace[-40:])  # só as últimas 40 velas, pra não ficar gigante
+        return jsonify(trace[-250:])  # cobre quase o dia inteiro de velas de 5min
     except Exception as e:
         return jsonify({"erro": str(e)}), 500
 
