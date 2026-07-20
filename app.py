@@ -12,7 +12,7 @@ TWELVEDATA_KEY = os.environ.get("TWELVEDATA_KEY")
 
 SYMBOL = "XAU/USD"
 INTERVAL = "5min"
-OUTPUT_SIZE = 150
+OUTPUT_SIZE = 250
 
 # ================= Parâmetros da estratégia (iguais ao Pine/MQL5) =================
 SWING_LEN = 5
@@ -189,6 +189,104 @@ def analyze():
 @app.route("/")
 def home():
     return jsonify({"status": "ok"})
+
+
+@app.route("/debug")
+def debug_route():
+    """Mostra vela por vela o que o script calculou - para comparar com o TradingView."""
+    try:
+        df = fetch_candles()
+        df["atr"] = atr(df, ATR_LEN)
+        pivot_high, pivot_low = find_pivots(df, SWING_LEN)
+        df["pivot_high"] = pivot_high
+        df["pivot_low"] = pivot_low
+
+        last_swing_high = prev_swing_high = None
+        last_swing_low = prev_swing_low = None
+        last_bull_sweep_i = None
+        last_bear_sweep_i = None
+        ob_bull = None
+        ob_bear = None
+
+        n = len(df)
+        trace = []
+
+        for i in range(n):
+            if not np.isnan(df["pivot_high"].iloc[i]):
+                prev_swing_high = last_swing_high
+                last_swing_high = df["pivot_high"].iloc[i]
+            if not np.isnan(df["pivot_low"].iloc[i]):
+                prev_swing_low = last_swing_low
+                last_swing_low = df["pivot_low"].iloc[i]
+
+            row = {"time": str(df["time"].iloc[i]), "close": df["close"].iloc[i]}
+
+            if last_swing_high is None or last_swing_low is None:
+                trace.append(row)
+                continue
+
+            equal_lows = prev_swing_low is not None and abs(last_swing_low - prev_swing_low) <= EQUAL_TOL
+            equal_highs = prev_swing_high is not None and abs(last_swing_high - prev_swing_high) <= EQUAL_TOL
+            atr_val = df["atr"].iloc[i]
+            if np.isnan(atr_val):
+                trace.append(row)
+                continue
+
+            window_start = max(0, i - RANGE_LEN + 1)
+            recent_range = df["high"].iloc[window_start:i + 1].max() - df["low"].iloc[window_start:i + 1].min()
+            is_lateral = recent_range < atr_val * RANGE_MIN_MULT
+            vol_ok = (not USE_CONSOL_FILTER) or (not is_lateral)
+
+            low_c, high_c = df["low"].iloc[i], df["high"].iloc[i]
+            close_c, open_c = df["close"].iloc[i], df["open"].iloc[i]
+
+            swept_low = low_c < last_swing_low and close_c > last_swing_low
+            swept_high = high_c > last_swing_high and close_c < last_swing_high
+            if swept_low:
+                last_bull_sweep_i = i
+            if swept_high:
+                last_bear_sweep_i = i
+
+            bull_sweep_ok = last_bull_sweep_i is not None and (i - last_bull_sweep_i) <= SWEEP_LOOKBACK
+            bear_sweep_ok = last_bear_sweep_i is not None and (i - last_bear_sweep_i) <= SWEEP_LOOKBACK
+
+            close_prev = df["close"].iloc[i - 1] if i > 0 else close_c
+            bos_up = close_c > last_swing_high and close_prev <= last_swing_high
+            bos_down = close_c < last_swing_low and close_prev >= last_swing_low
+
+            contexto_acumulacao = equal_lows and bull_sweep_ok and vol_ok
+            contexto_distribuicao = equal_highs and bear_sweep_ok and vol_ok
+
+            if bos_up and contexto_acumulacao:
+                for j in range(i - 1, max(-1, i - 16), -1):
+                    if df["close"].iloc[j] < df["open"].iloc[j]:
+                        ob_bull = (df["high"].iloc[j], df["low"].iloc[j])
+                        break
+            if bos_down and contexto_distribuicao:
+                for j in range(i - 1, max(-1, i - 16), -1):
+                    if df["close"].iloc[j] > df["open"].iloc[j]:
+                        ob_bear = (df["high"].iloc[j], df["low"].iloc[j])
+                        break
+
+            price_in_long = ob_bull is not None and low_c <= ob_bull[0] and low_c >= ob_bull[1]
+            price_in_short = ob_bear is not None and high_c >= ob_bear[1] and high_c <= ob_bear[0]
+            rejection_bull = close_c > open_c and ob_bull is not None and close_c > ob_bull[0]
+            rejection_bear = close_c < open_c and ob_bear is not None and close_c < ob_bear[1]
+            buy_signal = bool(price_in_long and rejection_bull and vol_ok)
+            sell_signal = bool(price_in_short and rejection_bear and vol_ok)
+
+            row.update({
+                "swing_high": last_swing_high, "swing_low": last_swing_low,
+                "equal_lows": equal_lows, "equal_highs": equal_highs,
+                "vol_ok": vol_ok, "bos_up": bool(bos_up), "bos_down": bool(bos_down),
+                "ob_bull": ob_bull, "ob_bear": ob_bear,
+                "buy_signal": buy_signal, "sell_signal": sell_signal,
+            })
+            trace.append(row)
+
+        return jsonify(trace[-40:])  # só as últimas 40 velas, pra não ficar gigante
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
 
 
 @app.route("/check")
