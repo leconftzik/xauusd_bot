@@ -47,6 +47,7 @@ def fetch_candles():
         "outputsize": OUTPUT_SIZE,
         "apikey": TWELVEDATA_KEY,
         "order": "ASC",
+        "timezone": "America/Sao_Paulo",
     }
     r = requests.get(url, params=params, timeout=15)
     data = r.json()
