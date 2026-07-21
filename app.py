@@ -12,7 +12,7 @@ TWELVEDATA_KEY = os.environ.get("TWELVEDATA_KEY")
 
 SYMBOL = "XAU/USD"
 INTERVAL = "5min"
-OUTPUT_SIZE = 250
+OUTPUT_SIZE = 1000
 
 # ================= Parâmetros da estratégia (iguais ao Pine/MQL5) =================
 SWING_LEN = 5
@@ -101,6 +101,8 @@ def analyze():
     last_swing_low = prev_swing_low = None
     last_bull_sweep_i = None
     last_bear_sweep_i = None
+    last_equal_lows_i = None
+    last_equal_highs_i = None
     ob_bull = None  # (top, bot)
     ob_bear = None  # (top, bot)
 
@@ -121,6 +123,12 @@ def analyze():
 
         equal_lows = prev_swing_low is not None and abs(last_swing_low - prev_swing_low) <= EQUAL_TOL
         equal_highs = prev_swing_high is not None and abs(last_swing_high - prev_swing_high) <= EQUAL_TOL
+        if equal_lows:
+            last_equal_lows_i = i
+        if equal_highs:
+            last_equal_highs_i = i
+        equal_lows_ok = last_equal_lows_i is not None and (i - last_equal_lows_i) <= SWEEP_LOOKBACK
+        equal_highs_ok = last_equal_highs_i is not None and (i - last_equal_highs_i) <= SWEEP_LOOKBACK
 
         atr_val = df["atr"].iloc[i]
         if np.isnan(atr_val):
@@ -148,8 +156,8 @@ def analyze():
         bos_up = close_c > last_swing_high and close_prev <= last_swing_high
         bos_down = close_c < last_swing_low and close_prev >= last_swing_low
 
-        contexto_acumulacao = equal_lows and bull_sweep_ok and vol_ok
-        contexto_distribuicao = equal_highs and bear_sweep_ok and vol_ok
+        contexto_acumulacao = equal_lows_ok and bull_sweep_ok and vol_ok
+        contexto_distribuicao = equal_highs_ok and bear_sweep_ok and vol_ok
 
         if bos_up and contexto_acumulacao:
             for j in range(i - 1, max(-1, i - 16), -1):
@@ -206,6 +214,8 @@ def debug_route():
         last_swing_low = prev_swing_low = None
         last_bull_sweep_i = None
         last_bear_sweep_i = None
+        last_equal_lows_i = None
+        last_equal_highs_i = None
         ob_bull = None
         ob_bear = None
 
@@ -228,6 +238,12 @@ def debug_route():
 
             equal_lows = prev_swing_low is not None and abs(last_swing_low - prev_swing_low) <= EQUAL_TOL
             equal_highs = prev_swing_high is not None and abs(last_swing_high - prev_swing_high) <= EQUAL_TOL
+            if equal_lows:
+                last_equal_lows_i = i
+            if equal_highs:
+                last_equal_highs_i = i
+            equal_lows_ok = last_equal_lows_i is not None and (i - last_equal_lows_i) <= SWEEP_LOOKBACK
+            equal_highs_ok = last_equal_highs_i is not None and (i - last_equal_highs_i) <= SWEEP_LOOKBACK
             atr_val = df["atr"].iloc[i]
             if np.isnan(atr_val):
                 trace.append(row)
@@ -255,8 +271,8 @@ def debug_route():
             bos_up = close_c > last_swing_high and close_prev <= last_swing_high
             bos_down = close_c < last_swing_low and close_prev >= last_swing_low
 
-            contexto_acumulacao = equal_lows and bull_sweep_ok and vol_ok
-            contexto_distribuicao = equal_highs and bear_sweep_ok and vol_ok
+            contexto_acumulacao = equal_lows_ok and bull_sweep_ok and vol_ok
+            contexto_distribuicao = equal_highs_ok and bear_sweep_ok and vol_ok
 
             if bos_up and contexto_acumulacao:
                 for j in range(i - 1, max(-1, i - 16), -1):
