@@ -101,6 +101,8 @@ def analyze():
     last_swing_low = prev_swing_low = None
     last_bull_sweep_i = None
     last_bear_sweep_i = None
+    bull_reversal_alerted = False
+    bear_reversal_alerted = False
     last_equal_lows_i = None
     last_equal_highs_i = None
     ob_bull = None  # (top, bot)
@@ -146,8 +148,10 @@ def analyze():
         swept_high = high_c > last_swing_high and close_c < last_swing_high
         if swept_low:
             last_bull_sweep_i = i
+            bull_reversal_alerted = False
         if swept_high:
             last_bear_sweep_i = i
+            bear_reversal_alerted = False
 
         bull_sweep_ok = last_bull_sweep_i is not None and (i - last_bull_sweep_i) <= SWEEP_LOOKBACK
         bear_sweep_ok = last_bear_sweep_i is not None and (i - last_bear_sweep_i) <= SWEEP_LOOKBACK
@@ -176,8 +180,16 @@ def analyze():
         rejection_bull = close_c > open_c and ob_bull is not None and close_c > ob_bull[0]
         rejection_bear = close_c < open_c and ob_bear is not None and close_c < ob_bear[1]
 
-        buy_signal = bool(price_in_long and rejection_bull and vol_ok)
-        sell_signal = bool(price_in_short and rejection_bear and vol_ok)
+        # Entrada alternativa: reversão forte logo após varrer a liquidez, mesmo sem retorno ao OB antigo
+        reversal_bull = bull_sweep_ok and not bull_reversal_alerted and vol_ok and close_c > open_c and close_c > last_swing_low
+        reversal_bear = bear_sweep_ok and not bear_reversal_alerted and vol_ok and close_c < open_c and close_c < last_swing_high
+        if reversal_bull:
+            bull_reversal_alerted = True
+        if reversal_bear:
+            bear_reversal_alerted = True
+
+        buy_signal = bool((price_in_long and rejection_bull and vol_ok) or reversal_bull)
+        sell_signal = bool((price_in_short and rejection_bear and vol_ok) or reversal_bear)
 
         if i == n - 1:  # só nos interessa a última barra fechada
             details = {
